@@ -78,6 +78,15 @@ thead th.pct-an small{color:#f3cfd0}
 .case.r{background:#fff4d6;border-color:#e0b43c}
 tfoot td{position:sticky;bottom:0;background:#f1f1ee;font-size:12px;font-weight:800;padding:6px 2px;border-top:2px solid #d8d8d4}
 tfoot td.nom{background:#f1f1ee}
+.nom-btn{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.nom-btn span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.nom-btn svg{width:13px;height:13px;flex:none;color:#a0a0a0}
+.feuille td.nom{max-width:150px}
+.j-c{padding:16px;display:grid;gap:8px}
+.j-c label{font-size:12.5px;font-weight:800;color:var(--doux)}
+.j-c input{font-size:16px;padding:10px;border:1.5px solid #cfd5dd;border-radius:10px;width:100%;box-sizing:border-box}
+.j-c .err{color:var(--rouge);font-weight:700;font-size:13px;min-height:16px}
+.code-b .suppr-j{background:#fff;color:var(--rouge);border:1.5px solid var(--rouge);margin-right:auto}
 .outils{display:grid;gap:10px;margin-top:14px}
 .outil{background:#fff;border:1px solid var(--ligne);border-radius:14px;padding:12px;display:grid;gap:8px}
 .outil label{font-size:12.5px;font-weight:800;color:var(--doux)}
@@ -158,20 +167,26 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <!-- 3) Feuille du mois -->
   <section class="vue" id="vue-feuille" hidden>
     <div class="barre-vue"><h2 id="feuille-titre"></h2><button type="button" class="lien-btn" data-aller="mois">‹ Mois</button><button type="button" class="lien-btn" data-aller="global">Global</button></div>
-    <p class="aide">1 appui = présente ✅ · 2 appuis = en retard ⏰ · 3 appuis = case vide</p>
+    <p class="aide">1 appui = présente ✅ · 2 appuis = en retard ⏰ · 3 appuis = case vide<br>Touche un prénom ✎ pour le modifier ou supprimer la joueuse.</p>
     <div class="cadre"><table class="feuille" id="tab-feuille"></table></div>
     <div class="outils">
       <form class="outil" id="form-date"><label for="in-date">Ajouter une date d'entraînement</label>
         <div class="ligne"><input type="date" id="in-date" required><button type="submit">Ajouter</button></div></form>
       <form class="outil" id="form-joueuse"><label for="in-joueuse">Ajouter une joueuse</label>
         <div class="ligne"><input type="text" id="in-joueuse" maxlength="40" required autocomplete="off" placeholder="Prénom"><button type="submit">Ajouter</button></div></form>
-      <form class="outil" id="form-retirer"><label for="in-retirer">Retirer une joueuse de la liste</label>
-        <div class="ligne"><select id="in-retirer" required></select><button type="submit" class="gris">Retirer</button></div></form>
     </div>
   </section>
   <div id="statut"></div>
 </main>
 <footer class="pied">Union 93 · Rugby féminin</footer>
+
+<dialog id="dlg-joueuse"><form method="dialog" id="form-j">
+  <div class="code-t">Modifier la joueuse</div>
+  <div class="j-c"><label for="in-nom">Prénom / nom</label>
+    <input id="in-nom" type="text" maxlength="40" autocomplete="off" required>
+    <div class="err" id="j-err"></div></div>
+  <div class="code-b"><button type="button" class="suppr-j" id="j-suppr">Supprimer</button><button type="button" class="non" id="j-non">Annuler</button><button type="submit" class="ok">Enregistrer</button></div>
+</form></dialog>
 
 <dialog id="dlg-code"><form method="dialog" id="form-code">
   <div class="code-t">Marquer les présences</div>
@@ -349,15 +364,13 @@ function dessinerFeuille(){
       `<button type="button" class="moins" data-moins="${d}" aria-label="Enlever cette date">×</button></th>`; }).join("")+`</tr></thead><tbody>`;
   const tot=dates.map(()=>0);
   for(const [id,nom] of triees()){
-    h+=`<tr><td class="nom" title="${esc(nom)}">${esc(nom)}</td>`+
+    h+=`<tr><td class="nom" title="${esc(nom)}"><button type="button" class="nom-btn" data-joueuse="${esc(id)}"><span>${esc(nom)}</span>${CRAYON}</button></td>`+
       dates.map((d,i)=>{ const v=m[cle(id,d)]||0; if(v) tot[i]++; return `<td><button type="button" class="case ${CLASSE[v]}" data-case="${esc(id)}|${d}">${ICONE[v]}</button></td>`; }).join("")+`</tr>`;
   }
   h+=`</tbody><tfoot><tr><td class="nom">Présentes</td>${tot.map(n=>`<td>${n}</td>`).join("")}</tr></tfoot>`;
   $("tab-feuille").innerHTML=h;
-  const sel=$("in-retirer"), garde=sel.value;
-  sel.innerHTML='<option value="">Choisir…</option>'+triees().map(([id,nom])=>`<option value="${esc(id)}">${esc(nom)}</option>`).join("");
-  sel.value=garde;
 }
+const CRAYON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 function dessiner(){
   if(vue==="global") dessinerGlobal(); else if(vue==="mois") dessinerMois(); else dessinerFeuille();
 }
@@ -384,6 +397,7 @@ document.addEventListener("click",async e=>{
   const t=e.target.closest("button"); if(!t) return;
   try{
     if(t.dataset.aller) return montrer(t.dataset.aller);
+    if(t.dataset.joueuse) return ouvrirJoueuse(t.dataset.joueuse);
     if(t.dataset.mois){ moisOuvert=t.dataset.mois; return montrer("feuille"); }
     if(t.dataset.case){
       const [id,d]=t.dataset.case.split("|"), k=cle(id,d), v=((marques(moisOuvert)[k]||0)+1)%3;
@@ -401,11 +415,25 @@ $("form-date").addEventListener("submit",async e=>{
   const l=datesDe(moisOuvert); if(l.includes(d)) return alert("Cette date est déjà dans la liste.");
   try{ await base.dates(moisOuvert,[...l,d].sort()); $("in-date").value=""; }catch(err){ alert("Enregistrement impossible ("+(err.code||err.message)+")."); }
 });
-$("form-retirer").addEventListener("submit",async e=>{
-  e.preventDefault(); const id=$("in-retirer").value; if(!id) return;
-  if(!confirm("Retirer "+joueuses()[id]+" de la liste ? Elle disparaît aussi du global.")) return;
-  try{ await listePrete(); await base.joueuse(id,null); $("in-retirer").value=""; }catch(err){ alert("Enregistrement impossible ("+(err.code||err.message)+")."); }
+// ----- modifier / supprimer une joueuse (feuille du mois, donc après le code) -----
+let jOuverte=null;
+function ouvrirJoueuse(id){
+  if(!dejaOk()||!(id in joueuses())) return;
+  jOuverte=id; $("in-nom").value=joueuses()[id]; $("j-err").textContent=""; $("dlg-joueuse").showModal();
+}
+$("j-non").onclick=()=>$("dlg-joueuse").close();
+$("form-j").addEventListener("submit",async e=>{
+  e.preventDefault(); const id=jOuverte; if(!id) return;
+  const nom=$("in-nom").value.trim().replace(/\s+/g," "); if(!nom){ $("j-err").textContent="Le nom ne peut pas être vide."; return; }
+  if(nom===joueuses()[id]) return $("dlg-joueuse").close();
+  if(Object.entries(joueuses()).some(([k,n])=>k!==id&&n.toLowerCase()===nom.toLowerCase())&&!confirm(nom+" est déjà dans la liste. Garder ce nom quand même ?")) return;
+  try{ await listePrete(); await base.joueuse(id,nom); $("dlg-joueuse").close(); }catch(err){ $("j-err").textContent="Enregistrement impossible ("+(err.code||err.message)+")."; }
 });
+$("j-suppr").onclick=async()=>{
+  const id=jOuverte; if(!id) return;
+  if(!confirm("Supprimer "+joueuses()[id]+" de la liste ? Elle disparaît aussi du global (tous les mois).")) return;
+  try{ await listePrete(); await base.joueuse(id,null); $("dlg-joueuse").close(); }catch(err){ $("j-err").textContent="Suppression impossible ("+(err.code||err.message)+")."; }
+};
 $("form-joueuse").addEventListener("submit",async e=>{
   e.preventDefault(); const nom=$("in-joueuse").value.trim().replace(/\s+/g," "); if(!nom) return;
   if(Object.values(joueuses()).some(n=>n.toLowerCase()===nom.toLowerCase())&&!confirm(nom+" est déjà dans la liste. L'ajouter quand même ?")) return;
