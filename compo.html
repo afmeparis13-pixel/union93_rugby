@@ -329,11 +329,12 @@ html.u93-verrou,html.u93-verrou body{overflow:hidden}
   </div>
 </section>
 <datalist id="sx-noms"></datalist>
+<datalist id="sx-advs"></datalist>
 <dialog id="dlg-match"><form id="form-match" method="dialog">
   <div class="dlg-t" id="sx-titre">Match à XV</div>
   <div class="dlg-c">
     <div class="sx-entete">
-      <label style="grid-column:1/-1">Adversaire<select id="sx-adv" required></select></label>
+      <label style="grid-column:1/-1">Adversaire<input id="sx-adv" list="sx-advs" maxlength="60" autocomplete="off" required placeholder="Choisis ou écris un adversaire"></label>
       <label>Date<input type="date" id="sx-date" required></label>
       <label>Lieu<div class="sx-seg" id="sx-lieu"><button type="button" data-v="dom">Domicile</button><button type="button" data-v="ext">Extérieur</button></div></label>
       <label style="grid-column:1/-1">Phase<div class="sx-seg" id="sx-phase"><button type="button" data-v="aller">Phase aller</button><button type="button" data-v="retour">Phase retour</button></div></label>
@@ -365,6 +366,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const BOUCLIER='<svg viewBox="0 0 24 24" fill="#c9cdd2"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z"/></svg>';
 const cleNom=n=>n.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+const nomAdv=adv=>Object.hasOwn(ADV,adv)?ADV[adv]:(adv||"");   // identifiant de club connu ou texte libre
 const classeNote=m=>"n"+Math.min(5,Math.max(1,Math.round(m)));
 
 let matchs=[];             // {id, adv, date, lieu, phase, l:[{n, j, p:[..], t, e}]}
@@ -440,7 +442,7 @@ if(FIREBASE&&FIREBASE.apiKey){
 
 // ----- affichage -----
 const dateFr=d=>new Date(d+"T12:00").toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
-const blason=adv=>`<span class="sx-blason">${LOGOS[adv]?`<img src="${LOGOS[adv]}" alt="">`:BOUCLIER}</span>`;
+const blason=adv=>`<span class="sx-blason">${Object.hasOwn(LOGOS,adv)?`<img src="${LOGOS[adv]}" alt="">`:BOUCLIER}</span>`;
 function moyenne(l){ const n=l.filter(x=>x.e); return n.length?n.reduce((s,x)=>s+x.e,0)/n.length:null; }
 function dessinerMatchs(){
   if(!matchs.length) return `<p class="sx-vide">Aucun match. Ajoute le premier avec « + Nouveau match ».</p>`;
@@ -452,7 +454,7 @@ function dessinerMatchs(){
     l.forEach((m,i)=>{
       const moy=moyenne(m.l||[]), nb=(m.l||[]).length;
       h+=`<button type="button" class="sx-match" data-sx-match="${esc(m.id)}">${blason(m.adv)}<span class="sx-info">`+
-        `<b>${m.lieu==="dom"?"vs":"@"} ${esc(ADV[m.adv]||m.adv)}</b>`+
+        `<b>${m.lieu==="dom"?"vs":"@"} ${esc(nomAdv(m.adv))}</b>`+
         `<small><span class="sx-lieu ${m.lieu==="dom"?"dom":"ext"}">${m.lieu==="dom"?"DOM":"EXT"}</span>J${i+1} · ${esc(dateFr(m.date))} · ${nb?nb+" joueuses":"compo à faire"}</small></span>`+
         (moy?`<span class="sx-moy ${classeNote(moy)}">${moy.toFixed(1).replace(".",",")}<small>note moy.</small></span>`:`<span class="sx-moy aucune">–<small>note</small></span>`)+`</button>`;
     });
@@ -489,9 +491,16 @@ function dessiner(){
 dessiner();
 
 // ----- fenêtre d'un match -----
-$("sx-adv").innerHTML=Object.entries(ADV).sort((a,b)=>a[1].localeCompare(b[1],"fr")).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join("");
+// adversaires : texte libre, avec en suggestion les clubs de la poule et ceux déjà saisis
+function advConnus(){
+  const s=new Map(); for(const v of Object.values(ADV)) s.set(cleNom(v),v);
+  for(const m of matchs) if(m.adv) s.set(cleNom(nomAdv(m.adv)),nomAdv(m.adv));
+  return [...s.values()].sort((a,b)=>a.localeCompare(b,"fr",{sensitivity:"base"}));
+}
+const idAdv=t=>{ const k=cleNom(t); const e=Object.entries(ADV).find(([,v])=>cleNom(v)===k); return e?e[0]:t; };  // club connu = son identifiant (garde le logo)
 $("sx-echelle").innerHTML=[5,4,3,2,1].map(n=>`<li><span class="n${n}">${n}</span><div>${esc(ECHELLE[n][0])}<br><i>${esc(ECHELLE[n][1])}</i></div></li>`).join("");
-const optPostes=(v,vide)=>`<option value="">${vide}</option>`+Array.from({length:15},(_,i)=>`<option value="${i+1}"${v===i+1?" selected":""}>${i+1}</option>`).join("");
+const POSTES=[...NUM_TIT].sort((a,b)=>a-b);   // XV : 1 à 15 ; X : 1-2-3-4-5-9-10-11-12-14
+const optPostes=(v,vide)=>`<option value="">${vide}</option>`+POSTES.map(p=>`<option value="${p}"${v===p?" selected":""}>${p}</option>`).join("");
 function ligneHtml(n,x){
   const p1=x?(x.p||[])[0]:(n<=NB_TIT?NUM_TIT[n-1]:null), p2=x?(x.p||[])[1]:null, e=x&&x.e;
   return `<div class="sx-l${x&&x.j?" remplie":""}" data-n="${n}">
@@ -514,7 +523,7 @@ function nomsConnus(){
 function ouvrirMatch(id){
   const m=id?matchs.find(x=>x.id===id):null; ouvert=m?m.id:null;
   $("sx-titre").textContent=m?"Match à "+NOM:"Nouveau match à "+NOM;
-  $("sx-adv").value=m?m.adv:""; $("sx-date").value=m?m.date:"";
+  $("sx-adv").value=m?nomAdv(m.adv):""; $("sx-advs").innerHTML=advConnus().map(n=>`<option value="${esc(n)}">`).join(""); $("sx-date").value=m?m.date:"";
   segment("sx-lieu",m?m.lieu:"dom"); segment("sx-phase",m?(m.phase||"aller"):"retour");
   $("sx-suppr").hidden=!m;
   $("sx-noms").innerHTML=nomsConnus().map(n=>`<option value="${esc(n)}">`).join("");
@@ -541,13 +550,13 @@ $("sx-lignes").addEventListener("input",e=>{ const l=e.target.closest(".sx-l"); 
 $("sx-annuler").onclick=()=>$("dlg-match").close();
 $("sx-suppr").onclick=async()=>{
   const m=matchs.find(x=>x.id===ouvert); if(!m) return;
-  if(!confirm(`Supprimer le match contre ${ADV[m.adv]||m.adv} du ${dateFr(m.date)} ?`)) return;
+  if(!confirm(`Supprimer le match contre ${nomAdv(m.adv)} du ${dateFr(m.date)} ?`)) return;
   try{ await base.supprimer(m.id); $("dlg-match").close(); }catch(err){ alert("Suppression impossible ("+(err.code||err.message)+")."); }
 };
 $("form-match").addEventListener("submit",async e=>{
   e.preventDefault();
-  const adv=$("sx-adv").value, date=$("sx-date").value;
-  if(!adv||!date) return alert("Choisis l'adversaire et la date.");
+  const adv=idAdv($("sx-adv").value.trim().replace(/\s+/g," ")), date=$("sx-date").value;
+  if(!adv||!date) return alert("Indique l'adversaire et la date.");
   const l=[];
   for(const r of document.querySelectorAll("#sx-lignes .sx-l")){
     const j=r.querySelector(".j").value.trim().replace(/\s+/g," "); if(!j) continue;
@@ -642,11 +651,12 @@ $("form-match").addEventListener("submit",async e=>{
   </div>
 </section>
 <datalist id="sd-noms"></datalist>
+<datalist id="sd-advs"></datalist>
 <dialog id="dlg-match-x"><form id="form-match-x" method="dialog">
   <div class="dlg-t" id="sd-titre">Match à X</div>
   <div class="dlg-c">
     <div class="sd-entete">
-      <label style="grid-column:1/-1">Adversaire<select id="sd-adv" required></select></label>
+      <label style="grid-column:1/-1">Adversaire<input id="sd-adv" list="sd-advs" maxlength="60" autocomplete="off" required placeholder="Choisis ou écris un adversaire"></label>
       <label>Date<input type="date" id="sd-date" required></label>
       <label>Lieu<div class="sd-seg" id="sd-lieu"><button type="button" data-v="dom">Domicile</button><button type="button" data-v="ext">Extérieur</button></div></label>
       <label style="grid-column:1/-1">Phase<div class="sd-seg" id="sd-phase"><button type="button" data-v="aller">Phase aller</button><button type="button" data-v="retour">Phase retour</button></div></label>
@@ -678,6 +688,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const BOUCLIER='<svg viewBox="0 0 24 24" fill="#c9cdd2"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z"/></svg>';
 const cleNom=n=>n.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+const nomAdv=adv=>Object.hasOwn(ADV,adv)?ADV[adv]:(adv||"");   // identifiant de club connu ou texte libre
 const classeNote=m=>"n"+Math.min(5,Math.max(1,Math.round(m)));
 
 let matchs=[];             // {id, adv, date, lieu, phase, l:[{n, j, p:[..], t, e}]}
@@ -753,7 +764,7 @@ if(FIREBASE&&FIREBASE.apiKey){
 
 // ----- affichage -----
 const dateFr=d=>new Date(d+"T12:00").toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
-const blason=adv=>`<span class="sd-blason">${LOGOS[adv]?`<img src="${LOGOS[adv]}" alt="">`:BOUCLIER}</span>`;
+const blason=adv=>`<span class="sd-blason">${Object.hasOwn(LOGOS,adv)?`<img src="${LOGOS[adv]}" alt="">`:BOUCLIER}</span>`;
 function moyenne(l){ const n=l.filter(x=>x.e); return n.length?n.reduce((s,x)=>s+x.e,0)/n.length:null; }
 function dessinerMatchs(){
   if(!matchs.length) return `<p class="sd-vide">Aucun match. Ajoute le premier avec « + Nouveau match ».</p>`;
@@ -765,7 +776,7 @@ function dessinerMatchs(){
     l.forEach((m,i)=>{
       const moy=moyenne(m.l||[]), nb=(m.l||[]).length;
       h+=`<button type="button" class="sd-match" data-sd-match="${esc(m.id)}">${blason(m.adv)}<span class="sd-info">`+
-        `<b>${m.lieu==="dom"?"vs":"@"} ${esc(ADV[m.adv]||m.adv)}</b>`+
+        `<b>${m.lieu==="dom"?"vs":"@"} ${esc(nomAdv(m.adv))}</b>`+
         `<small><span class="sd-lieu ${m.lieu==="dom"?"dom":"ext"}">${m.lieu==="dom"?"DOM":"EXT"}</span>J${i+1} · ${esc(dateFr(m.date))} · ${nb?nb+" joueuses":"compo à faire"}</small></span>`+
         (moy?`<span class="sd-moy ${classeNote(moy)}">${moy.toFixed(1).replace(".",",")}<small>note moy.</small></span>`:`<span class="sd-moy aucune">–<small>note</small></span>`)+`</button>`;
     });
@@ -802,9 +813,16 @@ function dessiner(){
 dessiner();
 
 // ----- fenêtre d'un match -----
-$("sd-adv").innerHTML=Object.entries(ADV).sort((a,b)=>a[1].localeCompare(b[1],"fr")).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join("");
+// adversaires : texte libre, avec en suggestion les clubs de la poule et ceux déjà saisis
+function advConnus(){
+  const s=new Map(); for(const v of Object.values(ADV)) s.set(cleNom(v),v);
+  for(const m of matchs) if(m.adv) s.set(cleNom(nomAdv(m.adv)),nomAdv(m.adv));
+  return [...s.values()].sort((a,b)=>a.localeCompare(b,"fr",{sensitivity:"base"}));
+}
+const idAdv=t=>{ const k=cleNom(t); const e=Object.entries(ADV).find(([,v])=>cleNom(v)===k); return e?e[0]:t; };  // club connu = son identifiant (garde le logo)
 $("sd-echelle").innerHTML=[5,4,3,2,1].map(n=>`<li><span class="n${n}">${n}</span><div>${esc(ECHELLE[n][0])}<br><i>${esc(ECHELLE[n][1])}</i></div></li>`).join("");
-const optPostes=(v,vide)=>`<option value="">${vide}</option>`+Array.from({length:15},(_,i)=>`<option value="${i+1}"${v===i+1?" selected":""}>${i+1}</option>`).join("");
+const POSTES=[...NUM_TIT].sort((a,b)=>a-b);   // XV : 1 à 15 ; X : 1-2-3-4-5-9-10-11-12-14
+const optPostes=(v,vide)=>`<option value="">${vide}</option>`+POSTES.map(p=>`<option value="${p}"${v===p?" selected":""}>${p}</option>`).join("");
 function ligneHtml(n,x){
   const p1=x?(x.p||[])[0]:(n<=NB_TIT?NUM_TIT[n-1]:null), p2=x?(x.p||[])[1]:null, e=x&&x.e;
   return `<div class="sd-l${x&&x.j?" remplie":""}" data-n="${n}">
@@ -827,7 +845,7 @@ function nomsConnus(){
 function ouvrirMatch(id){
   const m=id?matchs.find(x=>x.id===id):null; ouvert=m?m.id:null;
   $("sd-titre").textContent=m?"Match à "+NOM:"Nouveau match à "+NOM;
-  $("sd-adv").value=m?m.adv:""; $("sd-date").value=m?m.date:"";
+  $("sd-adv").value=m?nomAdv(m.adv):""; $("sd-advs").innerHTML=advConnus().map(n=>`<option value="${esc(n)}">`).join(""); $("sd-date").value=m?m.date:"";
   segment("sd-lieu",m?m.lieu:"dom"); segment("sd-phase",m?(m.phase||"aller"):"retour");
   $("sd-suppr").hidden=!m;
   $("sd-noms").innerHTML=nomsConnus().map(n=>`<option value="${esc(n)}">`).join("");
@@ -854,13 +872,13 @@ $("sd-lignes").addEventListener("input",e=>{ const l=e.target.closest(".sd-l"); 
 $("sd-annuler").onclick=()=>$("dlg-match-x").close();
 $("sd-suppr").onclick=async()=>{
   const m=matchs.find(x=>x.id===ouvert); if(!m) return;
-  if(!confirm(`Supprimer le match contre ${ADV[m.adv]||m.adv} du ${dateFr(m.date)} ?`)) return;
+  if(!confirm(`Supprimer le match contre ${nomAdv(m.adv)} du ${dateFr(m.date)} ?`)) return;
   try{ await base.supprimer(m.id); $("dlg-match-x").close(); }catch(err){ alert("Suppression impossible ("+(err.code||err.message)+")."); }
 };
 $("form-match-x").addEventListener("submit",async e=>{
   e.preventDefault();
-  const adv=$("sd-adv").value, date=$("sd-date").value;
-  if(!adv||!date) return alert("Choisis l'adversaire et la date.");
+  const adv=idAdv($("sd-adv").value.trim().replace(/\s+/g," ")), date=$("sd-date").value;
+  if(!adv||!date) return alert("Indique l'adversaire et la date.");
   const l=[];
   for(const r of document.querySelectorAll("#sd-lignes .sd-l")){
     const j=r.querySelector(".j").value.trim().replace(/\s+/g," "); if(!j) continue;
