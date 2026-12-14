@@ -366,6 +366,12 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const BOUCLIER='<svg viewBox="0 0 24 24" fill="#c9cdd2"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z"/></svg>';
 const cleNom=n=>n.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+// mêmes joueuses écrites de plusieurs façons : tout est rassemblé sous un seul nom (affichage, bilan et saisie)
+const MEME_JOUEUSE={"zelie":"Zelie","zelie ibanez":"Zelie","alicia":"Alicia","alicia sellam":"Alicia",
+  "aminata k":"Aminata K","aminata k.":"Aminata K","aminata kante":"Aminata K","mariama":"Maya","maya":"Maya",
+  "marie":"Marie","marie b":"Marie","marie b.":"Marie","marie breysse":"Marie"};
+const nomJoueuse=n=>{ const t=String(n||"").replace(/\s+/g," ").trim(), k=cleNom(t); return Object.hasOwn(MEME_JOUEUSE,k)?MEME_JOUEUSE[k]:t; };
+const unifier=l=>l.map(m=>({...m,l:(m.l||[]).map(x=>({...x,j:nomJoueuse(x.j)}))}));
 const nomAdv=adv=>Object.hasOwn(ADV,adv)?ADV[adv]:(adv||"");   // identifiant de club connu ou texte libre
 const classeNote=m=>"n"+Math.min(5,Math.max(1,Math.round(m)));
 
@@ -377,7 +383,7 @@ function avecNotesExcel(m){
   let change=false;
   const l=(m.l||[]).map(x=>{
     if(x.e) return x;
-    const y=dep.l.find(z=>z.n===x.n&&cleNom(z.j)===cleNom(x.j||""));
+    const y=dep.l.find(z=>z.n===x.n&&cleNom(nomJoueuse(z.j))===cleNom(nomJoueuse(x.j)));
     if(y&&y.e){ change=true; return {...x,e:y.e}; }
     return x;
   });
@@ -421,7 +427,7 @@ if(FIREBASE&&FIREBASE.apiKey){
       return;
     }
     premier=false;
-    matchs=s.docs.filter(d=>!d.id.startsWith("_")).map(d=>({id:d.id,...d.data()}));
+    matchs=unifier(s.docs.filter(d=>!d.id.startsWith("_")).map(d=>({id:d.id,...d.data()})));
     dessiner();
   },err=>{ $("sx-matchs").innerHTML=`<p class="sx-vide">Suivi inaccessible (${esc(err.code)})</p>`; });
 } else {
@@ -432,8 +438,8 @@ if(FIREBASE&&FIREBASE.apiKey){
     localStorage.setItem(K,JSON.stringify(lireL().map(m=>{ const l=avecNotesExcel(m); return l?{...m,l}:m; })));
     localStorage.setItem(K+".v",String(VERSION_DEPART));
   }
-  const ecrire=l=>{ localStorage.setItem(K,JSON.stringify(l)); matchs=l; dessiner(); };
-  matchs=lireL();
+  const ecrire=l=>{ localStorage.setItem(K,JSON.stringify(l)); matchs=unifier(l); dessiner(); };
+  matchs=unifier(lireL());
   base={
     enregistrer:async(id,d)=>{ const l=lireL().filter(m=>m.id!==id); ecrire([...l,{id,...d}]); },
     supprimer:async id=>ecrire(lireL().filter(m=>m.id!==id)),
@@ -516,7 +522,7 @@ function segment(id,v){ document.querySelectorAll(`#${id} button`).forEach(b=>b.
 const valeurSeg=id=>{ const b=document.querySelector(`#${id} button.on`); return b&&b.dataset.v; };
 function nomsConnus(){
   const s=new Map();
-  try{ const c=JSON.parse(localStorage.getItem("compoU93.cache")); for(const j of Object.values(c.etat.joueuses||{})) if(j.nom) s.set(cleNom(j.nom),j.nom); }catch(e){}
+  try{ const c=JSON.parse(localStorage.getItem("compoU93.cache")); for(const j of Object.values(c.etat.joueuses||{})) if(j.nom){ const n=nomJoueuse(j.nom); s.set(cleNom(n),n); } }catch(e){}
   for(const m of matchs) for(const x of m.l||[]) if(x.j) s.set(cleNom(x.j),x.j);
   return [...s.values()].sort((a,b)=>a.localeCompare(b,"fr"));
 }
@@ -559,7 +565,7 @@ $("form-match").addEventListener("submit",async e=>{
   if(!adv||!date) return alert("Indique l'adversaire et la date.");
   const l=[];
   for(const r of document.querySelectorAll("#sx-lignes .sx-l")){
-    const j=r.querySelector(".j").value.trim().replace(/\s+/g," "); if(!j) continue;
+    const j=nomJoueuse(r.querySelector(".j").value); if(!j) continue;
     const x={n:+r.dataset.n,j,p:[+r.querySelector(".p1").value,+r.querySelector(".p2").value].filter(Boolean)};
     const t=r.querySelector(".t").value; if(t!=="") x.t=Math.max(0,Math.min(120,Math.round(+t)));
     const note=r.querySelector(".sx-notes .on"); if(note) x.e=+note.dataset.note;
@@ -688,6 +694,12 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const BOUCLIER='<svg viewBox="0 0 24 24" fill="#c9cdd2"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z"/></svg>';
 const cleNom=n=>n.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+// mêmes joueuses écrites de plusieurs façons : tout est rassemblé sous un seul nom (affichage, bilan et saisie)
+const MEME_JOUEUSE={"zelie":"Zelie","zelie ibanez":"Zelie","alicia":"Alicia","alicia sellam":"Alicia",
+  "aminata k":"Aminata K","aminata k.":"Aminata K","aminata kante":"Aminata K","mariama":"Maya","maya":"Maya",
+  "marie":"Marie","marie b":"Marie","marie b.":"Marie","marie breysse":"Marie"};
+const nomJoueuse=n=>{ const t=String(n||"").replace(/\s+/g," ").trim(), k=cleNom(t); return Object.hasOwn(MEME_JOUEUSE,k)?MEME_JOUEUSE[k]:t; };
+const unifier=l=>l.map(m=>({...m,l:(m.l||[]).map(x=>({...x,j:nomJoueuse(x.j)}))}));
 const nomAdv=adv=>Object.hasOwn(ADV,adv)?ADV[adv]:(adv||"");   // identifiant de club connu ou texte libre
 const classeNote=m=>"n"+Math.min(5,Math.max(1,Math.round(m)));
 
@@ -699,7 +711,7 @@ function avecNotesExcel(m){
   let change=false;
   const l=(m.l||[]).map(x=>{
     if(x.e) return x;
-    const y=dep.l.find(z=>z.n===x.n&&cleNom(z.j)===cleNom(x.j||""));
+    const y=dep.l.find(z=>z.n===x.n&&cleNom(nomJoueuse(z.j))===cleNom(nomJoueuse(x.j)));
     if(y&&y.e){ change=true; return {...x,e:y.e}; }
     return x;
   });
@@ -743,7 +755,7 @@ if(FIREBASE&&FIREBASE.apiKey){
       return;
     }
     premier=false;
-    matchs=s.docs.filter(d=>!d.id.startsWith("_")).map(d=>({id:d.id,...d.data()}));
+    matchs=unifier(s.docs.filter(d=>!d.id.startsWith("_")).map(d=>({id:d.id,...d.data()})));
     dessiner();
   },err=>{ $("sd-matchs").innerHTML=`<p class="sd-vide">Suivi inaccessible (${esc(err.code)})</p>`; });
 } else {
@@ -754,8 +766,8 @@ if(FIREBASE&&FIREBASE.apiKey){
     localStorage.setItem(K,JSON.stringify(lireL().map(m=>{ const l=avecNotesExcel(m); return l?{...m,l}:m; })));
     localStorage.setItem(K+".v",String(VERSION_DEPART));
   }
-  const ecrire=l=>{ localStorage.setItem(K,JSON.stringify(l)); matchs=l; dessiner(); };
-  matchs=lireL();
+  const ecrire=l=>{ localStorage.setItem(K,JSON.stringify(l)); matchs=unifier(l); dessiner(); };
+  matchs=unifier(lireL());
   base={
     enregistrer:async(id,d)=>{ const l=lireL().filter(m=>m.id!==id); ecrire([...l,{id,...d}]); },
     supprimer:async id=>ecrire(lireL().filter(m=>m.id!==id)),
@@ -838,7 +850,7 @@ function segment(id,v){ document.querySelectorAll(`#${id} button`).forEach(b=>b.
 const valeurSeg=id=>{ const b=document.querySelector(`#${id} button.on`); return b&&b.dataset.v; };
 function nomsConnus(){
   const s=new Map();
-  try{ const c=JSON.parse(localStorage.getItem("compoU93.cache")); for(const j of Object.values(c.etat.joueuses||{})) if(j.nom) s.set(cleNom(j.nom),j.nom); }catch(e){}
+  try{ const c=JSON.parse(localStorage.getItem("compoU93.cache")); for(const j of Object.values(c.etat.joueuses||{})) if(j.nom){ const n=nomJoueuse(j.nom); s.set(cleNom(n),n); } }catch(e){}
   for(const m of matchs) for(const x of m.l||[]) if(x.j) s.set(cleNom(x.j),x.j);
   return [...s.values()].sort((a,b)=>a.localeCompare(b,"fr"));
 }
@@ -881,7 +893,7 @@ $("form-match-x").addEventListener("submit",async e=>{
   if(!adv||!date) return alert("Indique l'adversaire et la date.");
   const l=[];
   for(const r of document.querySelectorAll("#sd-lignes .sd-l")){
-    const j=r.querySelector(".j").value.trim().replace(/\s+/g," "); if(!j) continue;
+    const j=nomJoueuse(r.querySelector(".j").value); if(!j) continue;
     const x={n:+r.dataset.n,j,p:[+r.querySelector(".p1").value,+r.querySelector(".p2").value].filter(Boolean)};
     const t=r.querySelector(".t").value; if(t!=="") x.t=Math.max(0,Math.min(120,Math.round(+t)));
     const note=r.querySelector(".sd-notes .on"); if(note) x.e=+note.dataset.note;
@@ -1413,6 +1425,9 @@ function ligneInfo(g,cx,y,etiquette,valeur,largeur){
   g.fillStyle=C.jaune; g.font=`800 ${t}px ${POLICE}`; g.fillText(t2,x+w1,y);
   g.shadowBlur=0; g.textBaseline="alphabetic";
 }
+function melanger(l){ // mélange au hasard (Fisher-Yates), nouveau tirage à chaque export
+  const r=[...l]; for(let i=r.length-1;i>0;i--){ const k=Math.floor(Math.random()*(i+1)); [r[i],r[k]]=[r[k],r[i]]; } return r;
+}
 async function dessinerGroupes(choix,infos){
   const c=document.createElement("canvas"); c.width=1080; c.height=1350; const g=c.getContext("2d");
   const fond=await chargerImg(FOND_GROUPES), maillot=await chargerImg(MAILLOT);
@@ -1424,7 +1439,7 @@ async function dessinerGroupes(choix,infos){
     g.beginPath(); g.roundRect?g.roundRect(530,BAS_TRAIT-2,16,4,1.5):g.rect(530,BAS_TRAIT-2,16,4); g.fill();
   } else { g.fillStyle="#f2f2f0"; g.fillRect(0,0,1080,1350); }
   // même taille de carte des deux côtés : celle qui fait tenir l'équipe la plus nombreuse
-  const listes={xv:joueusesDe("xv"),x:joueusesDe("x")};
+  const listes={xv:melanger(joueusesDe("xv")),x:melanger(joueusesDe("x"))};   // ordre au hasard : l'image ne dévoile pas la composition
   const cols=Math.max(...["xv","x"].filter(eq=>choix==="tout"||choix===eq).map(eq=>colonnesPour(listes[eq].length)));
   for(const eq of ["xv","x"]){
     const z=ZONES[eq], convoque=choix==="tout"||choix===eq;
